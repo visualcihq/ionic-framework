@@ -1,0 +1,3 @@
+# VisualCI: https://visualci.com
+# Snapshots: core/src/components/<component>/test/<test>/<screenshot>.png,
+# one per mode (ios, md), direction and browser, as Playwright names them.

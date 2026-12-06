@@ -1,0 +1,54 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The components whose Playwright screenshot tests run here.
+      COMPONENTS: src/components/popover
+    steps:
+      # The committed reference screenshots aren't needed: leaving out *.png
+      # makes every toHaveScreenshot() in the selected tests write a fresh one.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !*.png
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Install and build core
+        working-directory: core
+        run: |
+          npm install
+          npm run build -- --ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: core
+      - name: Take the screenshots
+        working-directory: core
+        run: |
+          npx playwright test $COMPONENTS --update-snapshots=all --retries=0 --reporter=line || true
+          mkdir -p ../visualci-out
+          find src -path '*-snapshots/*.png' | while read -r f; do
+            dir=$(dirname "$(dirname "$f")")
+            mkdir -p "../visualci-out/$dir"
+            cp "$f" "../visualci-out/$dir/$(basename "$f" -linux.png).png"
+          done
+          find ../visualci-out -name '*.png' | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
